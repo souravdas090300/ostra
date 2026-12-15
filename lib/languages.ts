@@ -1,6 +1,6 @@
 export type Language = { code: string; name: string; native: string; rtl?: boolean };
 
-// All European languages plus Arabic. "nb" is Norwegian (Bokmål).
+// European, Asian and Arabic languages. "nb" is Norwegian (Bokmål).
 export const LANGUAGES: Language[] = [
   { code: "sq", name: "Albanian", native: "Shqip" },
   { code: "ar", name: "Arabic", native: "العربية", rtl: true },
@@ -10,6 +10,7 @@ export const LANGUAGES: Language[] = [
   { code: "bs", name: "Bosnian", native: "Bosanski" },
   { code: "bg", name: "Bulgarian", native: "Български" },
   { code: "ca", name: "Catalan", native: "Català" },
+  { code: "zh", name: "Chinese", native: "中文" },
   { code: "hr", name: "Croatian", native: "Hrvatski" },
   { code: "cs", name: "Czech", native: "Čeština" },
   { code: "da", name: "Danish", native: "Dansk" },
@@ -26,6 +27,8 @@ export const LANGUAGES: Language[] = [
   { code: "is", name: "Icelandic", native: "Íslenska" },
   { code: "ga", name: "Irish", native: "Gaeilge" },
   { code: "it", name: "Italian", native: "Italiano" },
+  { code: "ja", name: "Japanese", native: "日本語" },
+  { code: "ko", name: "Korean", native: "한국어" },
   { code: "lv", name: "Latvian", native: "Latviešu" },
   { code: "lt", name: "Lithuanian", native: "Lietuvių" },
   { code: "lb", name: "Luxembourgish", native: "Lëtzebuergesch" },
