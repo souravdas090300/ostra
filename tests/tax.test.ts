@@ -259,6 +259,76 @@ describe("eco-contribution", () => {
   });
 });
 
+describe("golden cases (spec §6)", () => {
+  // 3 nights @ EUR 100.00 = 300.00 + 30.00 cleaning = 330.00 base,
+  // 7% VAT, 2 adults, eco on, check-in 2026-06-01 (2026 rate: 1.50/night, cap 22.50)
+  const golden = {
+    nights: 3,
+    nightsCents: 30000,
+    cleaningCents: 3000,
+    checkInYmd: "2026-06-01",
+    guests: 2,
+    adults: 2,
+    accommodationType: "SHORT_LET" as const,
+    ecoRates: ECO_RATES,
+  };
+
+  it("ADDED: VAT 23.10, accommodation 353.10, eco 9.00, grand 362.10", () => {
+    const b = computeBreakdown({
+      ...golden,
+      tax: { ...NO_ECO, vatMode: "ADDED", ecoOn: true },
+    });
+    expect(b.vatCents).toBe(2310);
+    expect(b.accommodationTotalCents).toBe(35310);
+    expect(b.ecoCents).toBe(900);
+    expect(b.grandTotalCents).toBe(36210);
+  });
+
+  it("INCLUDED: VAT 21.59, accommodation 330.00, grand 339.00", () => {
+    const b = computeBreakdown({
+      ...golden,
+      tax: { ...NO_ECO, vatMode: "INCLUDED", ecoOn: true },
+    });
+    expect(b.vatCents).toBe(2159);
+    expect(b.accommodationTotalCents).toBe(33000);
+    expect(b.ecoCents).toBe(900);
+    expect(b.grandTotalCents).toBe(33900);
+  });
+
+  it("NONE: grand 339.00", () => {
+    const b = computeBreakdown({
+      ...golden,
+      tax: { ...NO_ECO, ecoOn: true },
+    });
+    expect(b.vatCents).toBe(0);
+    expect(b.accommodationTotalCents).toBe(33000);
+    expect(b.ecoCents).toBe(900);
+    expect(b.grandTotalCents).toBe(33900);
+  });
+
+  it("same stay from 2027-01-01 (short-let): eco 60.00", () => {
+    const b = computeBreakdown({
+      ...golden,
+      checkInYmd: "2027-01-01",
+      tax: { ...NO_ECO, ecoOn: true },
+    });
+    // perAdult = min(3*1000, 8000) = 3000; eco = 2*3000 = 6000
+    expect(b.ecoCents).toBe(6000);
+    expect(b.ecoDetail?.confirmed).toBe(false);
+  });
+
+  it("10 nights, 2 adults, 2027 short-let: eco 160.00 (cap)", () => {
+    const b = computeBreakdown({
+      ...golden,
+      nights: 10,
+      nightsCents: 100000,
+      checkInYmd: "2027-03-01",
+      tax: { ...NO_ECO, ecoOn: true },
+    });
+    expect(b.ecoCents).toBe(16000);
+  });
+});
+
 describe("pickEcoRate", () => {
   it("picks latest effectiveFrom <= check-in", () => {
     expect(pickEcoRate(ECO_RATES, "SHORT_LET", "2026-12-31")?.perAdultNightCents).toBe(150);

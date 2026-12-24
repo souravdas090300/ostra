@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { isValidYmd } from "./dates";
-import { maltaYmd } from "./time";
-import { ensureFreshCalendars, getAvailability, findAlternatives, getAvailabilityFresh } from "./availability";
+import { findAlternatives, getAvailabilityFresh } from "./availability";
 import { prisma } from "./db";
 import type { Breakdown } from "./tax";
 

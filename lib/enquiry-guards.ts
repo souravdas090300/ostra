@@ -9,10 +9,23 @@ export function unsupportedAmounts(reply: string, allowed: Set<number>): boolean
 }
 
 function parseEuro(s: string): number | null {
-  // Remove all non-digit except decimal points and commas
   const cleaned = s.replace(/[^\d.,]/g, "");
-  // Handle both European (1.200,50) and US (1,200.50) formats
-  const normalized = cleaned.replace(/\./g, "").replace(/,/g, ".");
-  const parsed = parseFloat(normalized);
-  return isNaN(parsed) ? null : parsed;
+  let normalized: string;
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    // Both separators: dots are thousands, comma is decimal (1.200,50)
+    normalized = cleaned.replace(/\./g, "").replace(/,/g, ".");
+  } else if (cleaned.includes(",")) {
+    // Comma decimal (362,10)
+    normalized = cleaned.replace(/,/g, ".");
+  } else if (cleaned.includes(".")) {
+    // Dots only: decimal point when the last group has 1-2 digits
+    // (362.10, 362.1), thousands separator otherwise (1.200)
+    const parts = cleaned.split(".");
+    const last = parts.at(-1) ?? "";
+    normalized = last.length <= 2 ? cleaned : parts.join("");
+  } else {
+    normalized = cleaned;
+  }
+  const parsed = Number.parseFloat(normalized);
+  return Number.isNaN(parsed) ? null : parsed;
 }
