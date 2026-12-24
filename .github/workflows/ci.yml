@@ -73,6 +73,10 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          AUTH_SECRET: ci-build-only-secret
+          APP_URL: http://localhost:3000
+          CRON_SECRET: ci-build-only-secret
 
       - name: Run npm audit (Phase 9 security check)
         run: |
