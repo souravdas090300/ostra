@@ -2,21 +2,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const reviewBy = '2026-12-03';
-const exceptions = new Set(['GHSA-3g3m-2fjr-6pw4', 'GHSA-g3hv-75wg-m249']);
 const severityRank = { info: 0, low: 1, moderate: 2, high: 3, critical: 4 };
 
-export function validateAuditReport(report, auditExitCode, now = new Date()) {
+export function validateAuditReport(report, auditExitCode) {
   if (
     !Number.isInteger(auditExitCode) ||
     auditExitCode < 0 ||
     auditExitCode > 1
   ) {
     throw new Error('npm audit did not produce a usable report.');
-  }
-
-  if (now.toISOString().slice(0, 10) >= reviewBy) {
-    throw new Error(`Temporary npm audit exceptions expire on ${reviewBy}.`);
   }
 
   const counts = report.metadata?.vulnerabilities;
@@ -75,9 +69,7 @@ export function validateAuditReport(report, auditExitCode, now = new Date()) {
     }
   }
 
-  const unapproved = [...advisories].filter(
-    ([id, finding]) => !exceptions.has(id) || finding.severity !== 'moderate'
-  );
+  const unapproved = [...advisories];
 
   if (
     unapproved.length > 0 ||
@@ -99,9 +91,7 @@ export function validateAuditReport(report, auditExitCode, now = new Date()) {
     );
   }
 
-  return thresholdFindings === 0
-    ? 'npm audit passed with no moderate-or-higher findings.'
-    : `npm audit passed with temporary exceptions ${[...advisories.keys()].join(', ')} until ${reviewBy}.`;
+  return 'npm audit passed with no moderate-or-higher findings.';
 }
 
 if (
