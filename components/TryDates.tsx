@@ -5,7 +5,7 @@ import { tryDates } from "@/app/(app)/apartments/actions";
 import { reasonToText } from "@/lib/availability-core";
 import type { AvailabilityResult } from "@/lib/availability-core";
 
-export function TryDates({ apartmentId }: { apartmentId: string }) {
+export function TryDates({ apartmentId, taxConfirmed = true }: { apartmentId: string; taxConfirmed?: boolean }) {
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [guests, setGuests] = useState("2");
@@ -97,10 +97,55 @@ export function TryDates({ apartmentId }: { apartmentId: string }) {
             <div className="space-y-2">
               <p className="text-green-600 font-medium">Available</p>
               <p className="text-sm">{result.nights} nights</p>
-              <p className="text-sm">
-                Total: €{(result.totalCents! / 100).toFixed(2)}
-                {result.cleaningFeeCents && ` (incl. €${(result.cleaningFeeCents / 100).toFixed(2)} cleaning fee)`}
-              </p>
+              {result.breakdown ? (
+                <div className="text-sm space-y-1">
+                  <div className="flex justify-between">
+                    <span>Nightly total</span>
+                    <span>€{(result.breakdown.nightsCents / 100).toFixed(2)}</span>
+                  </div>
+                  {result.breakdown.cleaningCents > 0 && (
+                    <div className="flex justify-between">
+                      <span>Cleaning fee</span>
+                      <span>€{(result.breakdown.cleaningCents / 100).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {result.breakdown.vatMode !== "NONE" && (
+                    <div className="flex justify-between">
+                      <span>
+                        VAT ({Number((result.breakdown.vatRateBps / 100).toFixed(2))}%
+                        {result.breakdown.vatMode === "INCLUDED" ? ", included" : ""})
+                      </span>
+                      <span>€{(result.breakdown.vatCents / 100).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {result.breakdown.ecoCents > 0 && result.breakdown.ecoDetail && (
+                    <div className="flex justify-between">
+                      <span>
+                        Eco-contribution (est.: {result.breakdown.ecoDetail.adults} adult
+                        {result.breakdown.ecoDetail.adults === 1 ? "" : "s"} × {result.breakdown.ecoDetail.nights} night
+                        {result.breakdown.ecoDetail.nights === 1 ? "" : "s"})
+                      </span>
+                      <span>€{(result.breakdown.ecoCents / 100).toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-medium border-t pt-1">
+                    <span>Total</span>
+                    <span>€{(result.breakdown.grandTotalCents / 100).toFixed(2)}</span>
+                  </div>
+                  {result.breakdown.ecoDetail && !result.breakdown.ecoDetail.confirmed && (
+                    <p className="text-amber-700">Eco-contribution rate is announced, not yet confirmed.</p>
+                  )}
+                  {!taxConfirmed && (
+                    <p className="text-amber-700">Tax estimate, not confirmed.</p>
+                  )}
+                  <p className="text-gray-500">Tax amounts are an estimate. Confirm with your accountant.</p>
+                </div>
+              ) : (
+                <p className="text-sm">
+                  Total: €{(result.totalCents! / 100).toFixed(2)}
+                  {result.cleaningFeeCents && ` (incl. €${(result.cleaningFeeCents / 100).toFixed(2)} cleaning fee)`}
+                </p>
+              )}
               {result.nightly && result.nightly.length > 0 && (
                 <div className="text-sm">
                   <p className="font-medium mt-2">Nightly breakdown:</p>

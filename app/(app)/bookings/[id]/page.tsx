@@ -12,6 +12,8 @@ import { PlatformBlockNotice } from "@/components/PlatformBlockNotice";
 import { BookingActions } from "@/components/BookingActions";
 import { PrivacyActions } from "@/components/PrivacyActions";
 import { updateBooking, setMessagesPaused, skipScheduledMessage } from "../actions";
+import { CalculatePriceButton } from "@/components/CalculatePriceButton";
+import { PriceBreakdown, type PriceSnapshot } from "@/components/PriceBreakdown";
 import { linkState, type LinkState } from "@/lib/export-feeds";
 
 export default async function BookingDetailPage({
@@ -231,6 +233,23 @@ export default async function BookingDetailPage({
               />
             </div>
           )}
+
+          {/* Price snapshot (immutable once stored) */}
+          <div className="rounded-lg border bg-white p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Price</h3>
+              {!booking.priceSnapshot && booking.status !== "CANCELLED" && (
+                <CalculatePriceButton bookingId={booking.id} />
+              )}
+            </div>
+            {booking.priceSnapshot ? (
+              <PriceBreakdown snapshot={booking.priceSnapshot as PriceSnapshot} />
+            ) : (
+              <p className="mt-2 text-sm text-gray-500">
+                No price stored{booking.source !== "DIRECT" ? " — prices for platform bookings are managed by the platform" : ""}.
+              </p>
+            )}
+          </div>
 
           {/* Automatic messages section */}
           <div className="rounded-lg border bg-white p-4">
