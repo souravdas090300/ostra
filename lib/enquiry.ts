@@ -214,7 +214,13 @@ export async function handleEnquiry(i: InboundInput, now = new Date()): Promise<
         checkIn: new Date(ctx.saved.checkInYmd),
         checkOut: new Date(ctx.saved.checkOutYmd),
         guests: ctx.saved.guests,
+        adults: ctx.saved.adults ?? null,
       },
+    });
+  } else if (ctx.saved.adults != null) {
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: { adults: ctx.saved.adults },
     });
   }
   if (ctx.saved.apartmentId) {
@@ -258,7 +264,9 @@ export async function handleEnquiry(i: InboundInput, now = new Date()): Promise<
         where: { id: lead.id },
         data: {
           status: "QUOTED",
-          quotedCents: matchingResult.totalCents,
+          quotedCents:
+            matchingResult.breakdown?.grandTotalCents ??
+            matchingResult.totalCents,
         },
       });
     }

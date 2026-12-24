@@ -3,6 +3,7 @@ import { isValidYmd } from "./dates";
 import { maltaYmd } from "./time";
 import { ensureFreshCalendars, getAvailability, findAlternatives, getAvailabilityFresh } from "./availability";
 import { prisma } from "./db";
+import type { Breakdown } from "./tax";
 
 export type TurnContext = {
   ownerId: string;
@@ -17,6 +18,7 @@ export type TurnContext = {
     checkInYmd?: string;
     checkOutYmd?: string;
     guests?: number;
+    adults?: number;
     apartmentId?: string;
   };
   allowedAmounts: Set<number>;
@@ -34,6 +36,7 @@ type AvailabilityResult = {
   bedrooms: number;
   totalCents?: number;
   cleaningFeeCents?: number;
+  breakdown?: Breakdown;
   nightly?: { date: string; cents: number }[];
   verified: boolean;
 };
@@ -47,6 +50,7 @@ const CHECK_AVAILABILITY = {
       check_in: { type: "string", description: "Check-in date in YYYY-MM-DD format" },
       check_out: { type: "string", description: "Check-out date in YYYY-MM-DD format" },
       guests: { type: "number", description: "Number of guests (1-30)" },
+      adults: { type: "number", description: "Optional: guests aged 18 or over, for the eco-contribution estimate. Ask the guest if unknown." },
       apartment_name: { type: "string", description: "Optional: specific apartment name to check" },
     },
     required: ["check_in", "check_out", "guests"],
@@ -118,9 +122,9 @@ const RESPOND = {
   },
 };
 
-const checkAvailabilityInput = z.object({ check_in: z.string(), check_out: z.string(), guests: z.number(), apartment_name: z.string().optional() });
+const checkAvailabilityInput = z.object({ check_in: z.string(), check_out: z.string(), guests: z.number(), adults: z.number().int().min(0).max(30).optional(), apartment_name: z.string().optional() });
 const apartmentInfoInput = z.object({ apartment_name: z.string() });
-const saveLeadDetailsInput = z.object({ name: z.string().optional(), check_in: z.string().optional(), check_out: z.string().optional(), guests: z.number().optional(), apartment_name: z.string().optional() });
+const saveLeadDetailsInput = z.object({ name: z.string().optional(), check_in: z.string().optional(), check_out: z.string().optional(), guests: z.number().optional(), adults: z.number().int().min(0).max(30).optional(), apartment_name: z.string().optional() });
 const handoffInput = z.object({ reason: z.string(), urgent: z.boolean().optional() });
 const doNotContactInput = z.object({});
 
@@ -169,7 +173,7 @@ async function runCheckAvailability(
   input: z.infer<typeof checkAvailabilityInput>,
   ctx: TurnContext,
 ): Promise<string> {
-  const { check_in, check_out, guests, apartment_name } = input;
+  const { check_in, check_out, guests, adults, apartment_name } = input;
 
   // Validate dates
   if (!isValidYmd(check_in) || !isValidYmd(check_out)) {
@@ -205,11 +209,17 @@ async function runCheckAvailability(
     apartmentId = apt.id;
   }
 
+  const ownerTax = await prisma.owner.findUnique({
+    where: { id: ctx.ownerId },
+    select: { taxConfirmedAt: true },
+  });
+
   // Sync calendars if stale and get availability with stale flag
   const { results, calendarsStale } = await getAvailabilityFresh(ctx.ownerId, {
     checkIn: new Date(check_in),
     checkOut: new Date(check_out),
     guests,
+    adults,
     apartmentId,
     now: ctx.now,
   });
@@ -222,11 +232,17 @@ async function runCheckAvailability(
       outYmd: check_out,
       guests,
     });
-    if (r.totalCents) {
-      ctx.allowedAmounts.add(r.totalCents / 100);
-    }
-    if (r.cleaningFeeCents) {
-      ctx.allowedAmounts.add(r.cleaningFeeCents / 100);
+    const amounts = [
+      r.totalCents,
+      r.cleaningFeeCents,
+      r.breakdown?.nightsCents,
+      r.breakdown?.vatCents,
+      r.breakdown?.accommodationTotalCents,
+      r.breakdown?.ecoCents,
+      r.breakdown?.grandTotalCents,
+    ];
+    for (const a of amounts) {
+      if (a) ctx.allowedAmounts.add(a / 100);
     }
     if (r.nightly) {
       for (const n of r.nightly) {
@@ -242,6 +258,7 @@ async function runCheckAvailability(
       checkIn: new Date(check_in),
       checkOut: new Date(check_out),
       guests,
+      adults,
       apartmentId,
       now: ctx.now,
     });
@@ -287,6 +304,20 @@ async function runCheckAvailability(
       bedrooms: r.bedrooms,
       total_eur: r.totalCents ? r.totalCents / 100 : undefined,
       cleaning_fee_eur: r.cleaningFeeCents ? r.cleaningFeeCents / 100 : undefined,
+      nights_eur: r.breakdown ? r.breakdown.nightsCents / 100 : undefined,
+      accommodation_eur: r.breakdown
+        ? r.breakdown.accommodationTotalCents / 100
+        : undefined,
+      vat_eur: r.breakdown ? r.breakdown.vatCents / 100 : undefined,
+      vat_included: r.breakdown ? r.breakdown.vatMode === "INCLUDED" : undefined,
+      vat_mode: r.breakdown ? r.breakdown.vatMode : undefined,
+      eco_eur: r.breakdown ? r.breakdown.ecoCents / 100 : undefined,
+      grand_total_eur: r.breakdown
+        ? r.breakdown.grandTotalCents / 100
+        : undefined,
+      eco_rate_confirmed: r.breakdown?.ecoDetail?.confirmed,
+      eco_adults: r.breakdown?.ecoDetail?.adults,
+      tax_estimate: true,
       price_per_night_eur: r.nightly?.length === 1 ? r.nightly[0].cents / 100 : undefined,
       price_range_per_night_eur:
         r.nightly && r.nightly.length > 1
@@ -294,6 +325,7 @@ async function runCheckAvailability(
           : undefined,
       verified: r.verified,
     })),
+    tax_confirmed: ownerTax?.taxConfirmedAt != null,
     note: "as of now, the host confirms",
   });
 }
@@ -331,7 +363,7 @@ async function runSaveLeadDetails(
   input: z.infer<typeof saveLeadDetailsInput>,
   ctx: TurnContext,
 ): Promise<string> {
-  const { name, check_in, check_out, guests, apartment_name } = input;
+  const { name, check_in, check_out, guests, adults, apartment_name } = input;
 
   if (name && name.length > 60) {
     return JSON.stringify({ error: "Name must be at most 60 characters." });
@@ -342,6 +374,7 @@ async function runSaveLeadDetails(
   if (check_in && isValidYmd(check_in)) ctx.saved.checkInYmd = check_in;
   if (check_out && isValidYmd(check_out)) ctx.saved.checkOutYmd = check_out;
   if (guests && guests >= 1 && guests <= 30) ctx.saved.guests = guests;
+  if (adults != null && adults >= 0 && adults <= 30) ctx.saved.adults = adults;
   if (apartment_name) {
     const apt = await findApartment(ctx.ownerId, apartment_name);
     if (apt) ctx.saved.apartmentId = apt.id;

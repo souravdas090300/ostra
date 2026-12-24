@@ -7,6 +7,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     apartment: { findFirst: vi.fn(), findMany: vi.fn() },
     lead: { update: vi.fn() },
+    owner: { findUnique: vi.fn().mockResolvedValue({ taxConfirmedAt: new Date() }) },
   },
 }));
 vi.mock("@/lib/availability");

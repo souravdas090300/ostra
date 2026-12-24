@@ -15,13 +15,48 @@ type Params = {
   checkIn: Date;
   checkOut: Date;
   guests: number;
+  adults?: number;
   apartmentId?: string;
   now?: Date;
 };
 
+async function loadTaxContext(ownerId: string) {
+  const [owner, ecoRates] = await Promise.all([
+    prisma.owner.findUnique({
+      where: { id: ownerId },
+      select: {
+        vatMode: true,
+        vatRateBps: true,
+        vatOnCleaningFee: true,
+        ecoContributionOn: true,
+        taxConfirmedAt: true,
+      },
+    }),
+    prisma.ecoRate.findMany(),
+  ]);
+  if (!owner) return null;
+  return {
+    taxConfirmed: owner.taxConfirmedAt != null,
+    tax: {
+      vatMode: owner.vatMode,
+      vatRateBps: owner.vatRateBps,
+      vatOnCleaningFee: owner.vatOnCleaningFee,
+      ecoOn: owner.ecoContributionOn,
+    },
+    ecoRates: ecoRates.map((r) => ({
+      type: r.type,
+      effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
+      perAdultNightCents: r.perAdultNightCents,
+      capPerAdultCents: r.capPerAdultCents,
+      confirmed: r.confirmed,
+    })),
+  };
+}
+
 async function loadApartments(
   ownerId: string,
   apartmentId?: string,
+  taxCtx?: Awaited<ReturnType<typeof loadTaxContext>>,
 ): Promise<AptInput[]> {
   const rows = await prisma.apartment.findMany({
     where: { ownerId, ...(apartmentId ? { id: apartmentId } : {}) },
@@ -34,6 +69,9 @@ async function loadApartments(
     },
   });
   return rows.map((a) => ({
+    accommodationType: a.accommodationType,
+    tax: taxCtx?.tax,
+    ecoRates: taxCtx?.ecoRates,
     id: a.id,
     name: a.name,
     maxGuests: a.maxGuests,
@@ -111,8 +149,9 @@ export async function getAvailability(
   const now = p.now ?? new Date();
   const inYmd = maltaYmd(p.checkIn),
     outYmd = maltaYmd(p.checkOut);
+  const taxCtx = await loadTaxContext(ownerId);
   const [apartments, stays] = await Promise.all([
-    loadApartments(ownerId, p.apartmentId),
+    loadApartments(ownerId, p.apartmentId, taxCtx),
     loadStays(ownerId, inYmd, outYmd),
   ]);
   const byApt = (id: string) => stays.filter((s) => s.apartmentId === id);
@@ -122,6 +161,7 @@ export async function getAvailability(
         inYmd,
         outYmd,
         guests: p.guests,
+        adults: p.adults,
         today: todayMalta(now),
         now,
       }),
@@ -160,6 +200,16 @@ export async function findAlternatives(ownerId: string, p: Params) {
     )
     .slice(0, 3);
   return { otherApartments: other, shiftedDates: shifted };
+}
+
+/** Price breakdown (incl. VAT/eco) for one apartment's stay, or null if unavailable. */
+export async function getPriceBreakdown(
+  ownerId: string,
+  p: Params & { apartmentId: string },
+) {
+  const results = await getAvailability(ownerId, p);
+  const r = results.find((x) => x.apartmentId === p.apartmentId && x.available);
+  return r?.breakdown ?? null;
 }
 
 /** Like getAvailability, but syncs stale calendars and returns a calendarsStale flag. */

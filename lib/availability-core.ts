@@ -1,4 +1,11 @@
 import { addDays, diffDays } from "./dates";
+import {
+  computeBreakdown,
+  type AccommodationType,
+  type Breakdown,
+  type EcoRateInput,
+  type TaxConfig,
+} from "./tax";
 
 export const MAX_ENQUIRY_NIGHTS = 60;
 export const MAX_FUTURE_DAYS = 730;
@@ -34,6 +41,9 @@ export type AptInput = {
   cleaningFeeCents: number;
   rates: RateRow[];
   feeds: FeedHealth[];
+  accommodationType?: AccommodationType;
+  tax?: TaxConfig;
+  ecoRates?: EcoRateInput[];
 };
 
 export type AvailabilityResult = {
@@ -45,8 +55,9 @@ export type AvailabilityResult = {
   minNights: number;
   maxGuests: number;
   bedrooms: number;
-  totalCents?: number;
+  totalCents?: number; // grand total (accommodation + VAT + eco estimate)
   cleaningFeeCents?: number;
+  breakdown?: Breakdown;
   nightly?: { date: string; cents: number }[];
   verified: boolean;
 };
@@ -80,7 +91,7 @@ export function requiredMinNights(inYmd: string, apt: AptInput): number {
 export function evaluateApartment(
   apt: AptInput,
   stays: StayRow[],
-  p: { inYmd: string; outYmd: string; guests: number; today: string; now: Date },
+  p: { inYmd: string; outYmd: string; guests: number; adults?: number; today: string; now: Date },
 ): AvailabilityResult {
   const nights = diffDays(p.inYmd, p.outYmd);
   const minNights = requiredMinNights(p.inYmd, apt);
@@ -108,13 +119,35 @@ export function evaluateApartment(
     return { date, cents: nightlyPrice(date, apt.rates, apt.baseNightlyCents) };
   });
   if (nightly.some((n) => n.cents <= 0)) return no("NO_PRICE");
-  const total = nightly.reduce((n, x) => n + x.cents, 0) + apt.cleaningFeeCents;
+  const nightsCents = nightly.reduce((n, x) => n + x.cents, 0);
+  const cleaningCents = apt.cleaningFeeCents;
+  if (!apt.tax) {
+    return {
+      ...base,
+      available: true,
+      nightly,
+      cleaningFeeCents: cleaningCents,
+      totalCents: nightsCents + cleaningCents,
+    };
+  }
+  const breakdown = computeBreakdown({
+    nightsCents,
+    cleaningCents,
+    nights,
+    checkInYmd: p.inYmd,
+    guests: p.guests,
+    adults: p.adults,
+    accommodationType: apt.accommodationType ?? "SHORT_LET",
+    tax: apt.tax,
+    ecoRates: apt.ecoRates ?? [],
+  });
   return {
     ...base,
     available: true,
     nightly,
-    cleaningFeeCents: apt.cleaningFeeCents,
-    totalCents: total,
+    cleaningFeeCents: cleaningCents,
+    breakdown,
+    totalCents: breakdown.grandTotalCents,
   };
 }
 

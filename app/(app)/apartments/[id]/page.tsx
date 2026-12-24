@@ -19,6 +19,11 @@ export default async function ApartmentPage({ params }: Readonly<{ params: Promi
   });
   if (!a) notFound();
 
+  const ownerTax = await prisma.owner.findUnique({
+    where: { id: session.id },
+    select: { taxConfirmedAt: true },
+  });
+
   // Ensure export feeds exist for this apartment
   await ensureExportFeeds(a.id);
 
@@ -33,6 +38,7 @@ export default async function ApartmentPage({ params }: Readonly<{ params: Promi
         values={{
           name: a.name, address: a.address, checkInTime: a.checkInTime, checkOutTime: a.checkOutTime,
           maxGuests: a.maxGuests, bedrooms: a.bedrooms, minNights: a.minNights,
+          accommodationType: a.accommodationType,
           baseNightlyEuros: a.baseNightlyCents / 100, cleaningFeeEuros: a.cleaningFeeCents / 100,
           info: a.info, publicInfo: a.publicInfo, reviewUrl: a.reviewUrl ?? "",
         }}
@@ -47,7 +53,7 @@ export default async function ApartmentPage({ params }: Readonly<{ params: Promi
           minNights: r.minNights,
         }))}
       />
-      <TryDates apartmentId={a.id} />
+      <TryDates apartmentId={a.id} taxConfirmed={!!ownerTax?.taxConfirmedAt} />
       <FeedManager apartmentId={a.id} feeds={a.feeds.map((f) => ({
         id: f.id, source: f.source, icalUrl: f.icalUrl, lastSyncAt: f.lastSyncAt?.toISOString() ?? null, lastSuccessAt: f.lastSuccessAt?.toISOString() ?? null, lastError: f.lastError,
       }))} />

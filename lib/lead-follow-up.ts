@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { getAvailability } from "./availability";
 import { sendWhatsApp } from "./whatsapp";
 import { windowOpen } from "./reply-window";
 import { reportError } from "./report-error";
@@ -78,6 +79,40 @@ export async function sendFollowUpToLead(leadId: string): Promise<{ sent: boolea
 
   if (lead.status !== "QUOTED") {
     return { sent: false, reason: "Lead not in QUOTED status" };
+  }
+
+  // Stale-price check: re-quote and compare the grand total (incl. VAT/eco).
+  // A rate or tax-setting change cancels the follow-up and flags the host.
+  if (
+    lead.quotedCents != null &&
+    lead.checkIn &&
+    lead.checkOut &&
+    lead.guests &&
+    lead.apartmentId
+  ) {
+    const results = await getAvailability(lead.ownerId, {
+      checkIn: lead.checkIn,
+      checkOut: lead.checkOut,
+      guests: lead.guests,
+      adults: lead.adults ?? undefined,
+      apartmentId: lead.apartmentId,
+    });
+    const current = results.find(
+      (r) => r.apartmentId === lead.apartmentId && r.available,
+    );
+    const currentTotal =
+      current?.breakdown?.grandTotalCents ?? current?.totalCents;
+    if (!current?.available || currentTotal !== lead.quotedCents) {
+      await prisma.lead.update({
+        where: { id: leadId },
+        data: {
+          status: "NEEDS_HOST",
+          needsHostReason: "Price changed since quote",
+        },
+      });
+      log("info", "lead_follow_up_price_changed", { leadId, phone: lead.phone });
+      return { sent: false, reason: "Price changed since quote" };
+    }
   }
 
   // Check if lead has recently said to stop

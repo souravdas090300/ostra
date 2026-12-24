@@ -178,6 +178,41 @@ export async function setMessagesPaused(id: string, paused: boolean): Promise<vo
   revalidatePath(`/bookings/${id}`);
 }
 
+/** Store the current price breakdown on a booking that has none yet. */
+export async function calculateBookingPrice(id: string): Promise<void> {
+  const owner = await requireOwner();
+  const booking = await prisma.booking.findFirst({
+    where: { id, apartment: { ownerId: owner.id } },
+    select: {
+      id: true,
+      priceSnapshot: true,
+      checkIn: true,
+      checkOut: true,
+      guests: true,
+      adults: true,
+      apartmentId: true,
+    },
+  });
+  if (!booking || booking.priceSnapshot) return;
+  if (!booking.guests || !booking.checkIn || !booking.checkOut) return;
+
+  const { getPriceBreakdown } = await import("@/lib/availability");
+  const breakdown = await getPriceBreakdown(owner.id, {
+    checkIn: booking.checkIn,
+    checkOut: booking.checkOut,
+    guests: booking.guests,
+    adults: booking.adults ?? undefined,
+    apartmentId: booking.apartmentId,
+  });
+  if (!breakdown) return;
+
+  await prisma.booking.update({
+    where: { id: booking.id },
+    data: { priceSnapshot: breakdown },
+  });
+  revalidatePath(`/bookings/${id}`);
+}
+
 export async function skipScheduledMessage(scheduledMessageId: string): Promise<void> {
   const owner = await requireOwner();
   const message = await prisma.scheduledMessage.findFirst({
