@@ -2,10 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { validateAuditReport } from '../scripts/check-npm-audit.mjs';
 
-const APPROVED_ADVISORIES = ['GHSA-3g3m-2fjr-6pw4', 'GHSA-g3hv-75wg-m249'];
 let tempDirectory: string | undefined;
 
 function makeReport(
@@ -47,65 +46,42 @@ function runCheckerCli(content: string) {
 }
 
 afterEach(() => {
-  vi.useRealTimers();
   if (tempDirectory) rmSync(tempDirectory, { recursive: true, force: true });
   tempDirectory = undefined;
 });
 
-describe('npm audit exception policy', () => {
-  it('allows only the approved advisories before the review date', () => {
-    const report = makeReport(
-      APPROVED_ADVISORIES.map((id) => ({ id, severity: 'moderate' }))
-    );
-
-    expect(() =>
-      validateAuditReport(report, 1, new Date('2026-12-02T12:00:00.000Z'))
-    ).not.toThrow();
+describe('npm audit policy', () => {
+  it('passes a clean report', () => {
+    const report = makeReport([]);
+    expect(validateAuditReport(report, 0)).toContain('no moderate-or-higher');
   });
 
-  it('rejects an unknown advisory', () => {
+  it('rejects any moderate advisory', () => {
     const report = makeReport([
       { id: 'GHSA-abcd-efgh-ijkl', severity: 'moderate' },
     ]);
 
-    expect(() =>
-      validateAuditReport(report, 1, new Date('2026-11-30T12:00:00.000Z'))
-    ).toThrow(/Unapproved moderate-or-higher/);
-  });
-
-  it('rejects approved advisories on and after the expiry date', () => {
-    const report = makeReport([
-      { id: APPROVED_ADVISORIES[0], severity: 'moderate' },
-    ]);
-
-    expect(() =>
-      validateAuditReport(report, 1, new Date('2026-12-03T00:00:00.000Z'))
-    ).toThrow(/expire on 2026-12-03/);
-  });
-
-  it('uses the system date to expire exceptions in the CI checker', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-03T00:00:00.000Z'));
-
-    const report = makeReport([
-      { id: APPROVED_ADVISORIES[0], severity: 'moderate' },
-    ]);
-
     expect(() => validateAuditReport(report, 1)).toThrow(
-      /expire on 2026-12-03/
+      /Unapproved moderate-or-higher/
     );
   });
 
   it.each(['high', 'critical'] as const)(
-    'rejects an approved advisory at %s severity',
+    'rejects a %s advisory',
     (severity) => {
-      const report = makeReport([{ id: APPROVED_ADVISORIES[0], severity }]);
+      const report = makeReport([{ id: 'GHSA-abcd-efgh-ijkl', severity }]);
 
-      expect(() =>
-        validateAuditReport(report, 1, new Date('2026-12-02T12:00:00.000Z'))
-      ).toThrow(/Unapproved moderate-or-higher/);
+      expect(() => validateAuditReport(report, 1)).toThrow(
+        /Unapproved moderate-or-higher/
+      );
     }
   );
+
+  it('rejects an unusable exit code', () => {
+    expect(() => validateAuditReport(makeReport([]), 2)).toThrow(
+      /usable report/
+    );
+  });
 
   it('rejects an unparsable audit report', () => {
     const result = runCheckerCli('{ this is not JSON');

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { getExampleNumber, type CountryCode } from "libphonenumber-js/mobile";
 import { cleanupDatabase } from "./test-helpers";
@@ -376,6 +376,15 @@ describe("booking-overlaps", () => {
 // Database tests for booking actions
 describe("booking actions (database)", () => {
   vi.setConfig({ testTimeout: 10000 });
+
+  // Fixtures use fixed 2026-10/11 dates; pin the clock so they stay valid.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-25T12:00:00Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
 
   let ownerA: Awaited<ReturnType<typeof prisma.owner.create>>;
   let ownerB: Awaited<ReturnType<typeof prisma.owner.create>>;
