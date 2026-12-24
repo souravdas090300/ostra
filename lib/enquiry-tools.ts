@@ -10,7 +10,12 @@ export type TurnContext = {
   now: Date;
   results: Map<
     string,
-    AvailabilityResult & { inYmd: string; outYmd: string; guests: number }
+    AvailabilityResult & {
+      inYmd: string;
+      outYmd: string;
+      guests: number;
+      adults?: number;
+    }
   >;
   saved: {
     name?: string;
@@ -78,6 +83,7 @@ const SAVE_LEAD_DETAILS = {
       check_in: { type: "string", description: "Check-in date in YYYY-MM-DD format" },
       check_out: { type: "string", description: "Check-out date in YYYY-MM-DD format" },
       guests: { type: "number", description: "Number of guests" },
+      adults: { type: "number", description: "Guests aged 18 or over, if known" },
       apartment_name: { type: "string", description: "Preferred apartment name" },
     },
     required: [],
@@ -230,6 +236,7 @@ async function runCheckAvailability(
       inYmd: check_in,
       outYmd: check_out,
       guests,
+      adults: adults ?? guests,
     });
     const amounts = [
       r.totalCents,

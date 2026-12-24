@@ -33,15 +33,39 @@ export async function updateTaxSettings(
   }
 
   const d = parsed.data;
+  const current = await prisma.owner.findUnique({
+    where: { id: session.id },
+    select: {
+      vatMode: true,
+      vatRateBps: true,
+      vatOnCleaningFee: true,
+      ecoContributionOn: true,
+      taxConfirmedAt: true,
+    },
+  });
+  if (!current) return { error: "Owner not found" };
+
+  const vatRateBps = Math.round(d.vatRatePercent * 100);
+  const changed =
+    d.vatMode !== current.vatMode ||
+    vatRateBps !== current.vatRateBps ||
+    d.vatOnCleaningFee !== current.vatOnCleaningFee ||
+    d.ecoContributionOn !== current.ecoContributionOn;
+
   await prisma.owner.update({
     where: { id: session.id },
     data: {
       vatMode: d.vatMode,
-      vatRateBps: Math.round(d.vatRatePercent * 100),
+      vatRateBps,
       vatOnCleaningFee: d.vatOnCleaningFee,
       ecoContributionOn: d.ecoContributionOn,
-      // Any change clears the accountant confirmation unless re-ticked now.
-      taxConfirmedAt: d.taxConfirmed ? new Date() : null,
+      // A new tick confirms now; an actual change without a tick clears a
+      // previous confirmation; an unchanged save preserves it.
+      taxConfirmedAt: d.taxConfirmed
+        ? new Date()
+        : changed
+          ? null
+          : current.taxConfirmedAt,
     },
   });
 

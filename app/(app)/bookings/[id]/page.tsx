@@ -11,7 +11,8 @@ import { BookingForm } from "@/components/BookingForm";
 import { PlatformBlockNotice } from "@/components/PlatformBlockNotice";
 import { BookingActions } from "@/components/BookingActions";
 import { PrivacyActions } from "@/components/PrivacyActions";
-import { updateBooking, setMessagesPaused, skipScheduledMessage, calculateBookingPrice } from "../actions";
+import { updateBooking, setMessagesPaused, skipScheduledMessage } from "../actions";
+import { CalculatePriceButton } from "@/components/CalculatePriceButton";
 import { PriceBreakdown, type PriceSnapshot } from "@/components/PriceBreakdown";
 import { linkState, type LinkState } from "@/lib/export-feeds";
 
@@ -238,11 +239,7 @@ export default async function BookingDetailPage({
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold">Price</h3>
               {!booking.priceSnapshot && booking.status !== "CANCELLED" && (
-                <form action={calculateBookingPrice.bind(null, booking.id)}>
-                  <button type="submit" className="rounded-md border px-3 py-1 text-sm">
-                    Calculate price
-                  </button>
-                </form>
+                <CalculatePriceButton bookingId={booking.id} />
               )}
             </div>
             {booking.priceSnapshot ? (

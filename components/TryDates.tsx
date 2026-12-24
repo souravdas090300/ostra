@@ -112,7 +112,7 @@ export function TryDates({ apartmentId, taxConfirmed = true }: { apartmentId: st
                   {result.breakdown.vatMode !== "NONE" && (
                     <div className="flex justify-between">
                       <span>
-                        VAT ({(result.breakdown.vatRateBps / 100).toFixed(0)}%
+                        VAT ({Number((result.breakdown.vatRateBps / 100).toFixed(2))}%
                         {result.breakdown.vatMode === "INCLUDED" ? ", included" : ""})
                       </span>
                       <span>€{(result.breakdown.vatCents / 100).toFixed(2)}</span>

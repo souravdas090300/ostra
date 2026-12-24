@@ -5,11 +5,12 @@ import { loadStays } from "./calendar-data";
 import { syncFeed } from "./sync";
 import {
   evaluateApartment,
+  nightlyPrice,
   shiftedWindows,
   type AptInput,
   type AvailabilityResult,
-  CALENDAR_STALE_MS,
 } from "./availability-core";
+import { computeBreakdown } from "./tax";
 
 type Params = {
   checkIn: Date;
@@ -178,11 +179,19 @@ export async function findAlternatives(ownerId: string, p: Params) {
   const now = p.now ?? new Date();
   const inYmd = maltaYmd(p.checkIn),
     outYmd = maltaYmd(p.checkOut);
+  const taxCtx = await loadTaxContext(ownerId);
   const [apartments, stays] = await Promise.all([
-    loadApartments(ownerId),
+    loadApartments(ownerId, undefined, taxCtx),
     loadStays(ownerId, addDays(inYmd, -7), addDays(outYmd, 7)),
   ]);
-  const ctx = { inYmd, outYmd, guests: p.guests, today: todayMalta(now), now };
+  const ctx = {
+    inYmd,
+    outYmd,
+    guests: p.guests,
+    adults: p.adults,
+    today: todayMalta(now),
+    now,
+  };
   const other = apartments
     .filter((a) => a.id !== p.apartmentId)
     .map((a) =>
@@ -210,6 +219,63 @@ export async function getPriceBreakdown(
   const results = await getAvailability(ownerId, p);
   const r = results.find((x) => x.apartmentId === p.apartmentId && x.available);
   return r?.breakdown ?? null;
+}
+
+/**
+ * Price breakdown for an existing stay without availability gates:
+ * no stay-overlap, past-date or minimum-night checks. Used to snapshot
+ * the price of a booking that already exists (its own stay would
+ * otherwise block the dates).
+ */
+export async function getPriceBreakdownForStay(
+  ownerId: string,
+  p: {
+    checkIn: Date;
+    checkOut: Date;
+    guests: number;
+    adults?: number;
+    apartmentId: string;
+  },
+) {
+  const [apt, taxCtx] = await Promise.all([
+    prisma.apartment.findFirst({
+      where: { id: p.apartmentId, ownerId },
+      include: { rates: true },
+    }),
+    loadTaxContext(ownerId),
+  ]);
+  if (!apt || !taxCtx) return null;
+
+  const inYmd = maltaYmd(p.checkIn),
+    outYmd = maltaYmd(p.checkOut);
+  const nights = Math.round(
+    (Date.parse(`${outYmd}T00:00:00Z`) - Date.parse(`${inYmd}T00:00:00Z`)) /
+      86_400_000,
+  );
+  if (nights <= 0) return null;
+
+  const rates = apt.rates.map((r) => ({
+    startYmd: r.startDate.toISOString().slice(0, 10),
+    endYmd: r.endDate.toISOString().slice(0, 10),
+    nightlyCents: r.nightlyCents,
+    minNights: r.minNights,
+    createdAt: r.createdAt,
+  }));
+  const nightsCents = Array.from({ length: nights }, (_, i) =>
+    nightlyPrice(addDays(inYmd, i), rates, apt.baseNightlyCents),
+  ).reduce((n, x) => n + x, 0);
+
+  return computeBreakdown({
+    nightsCents,
+    cleaningCents: apt.cleaningFeeCents,
+    nights,
+    checkInYmd: inYmd,
+    guests: p.guests,
+    adults: p.adults,
+    accommodationType: apt.accommodationType,
+    tax: taxCtx.tax,
+    ecoRates: taxCtx.ecoRates,
+  });
 }
 
 /** Like getAvailability, but syncs stale calendars and returns a calendarsStale flag. */

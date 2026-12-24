@@ -204,6 +204,22 @@ describe("eco-contribution", () => {
     expect(b.ecoCents).toBe(900);
   });
 
+  it("adults is clamped to the guest count", () => {
+    const b = computeBreakdown({
+      ...base,
+      nights: 2,
+      nightsCents: 10000,
+      cleaningCents: 0,
+      guests: 2,
+      adults: 5,
+      tax: ecoTax,
+      ecoRates: ECO_RATES,
+    });
+    // 2 adults (clamped) * 2 nights * 150 = 600
+    expect(b.ecoDetail?.adults).toBe(2);
+    expect(b.ecoCents).toBe(600);
+  });
+
   it("stay crossing 2027-01-01 uses the check-in rate", () => {
     const b = computeBreakdown({
       ...base,

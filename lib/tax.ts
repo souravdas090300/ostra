@@ -95,7 +95,7 @@ export function computeBreakdown(p: {
   if (tax.ecoOn) {
     const rate = pickEcoRate(p.ecoRates, p.accommodationType, p.checkInYmd);
     if (rate) {
-      const adults = Math.max(0, p.adults ?? p.guests);
+      const adults = Math.min(p.guests, Math.max(0, p.adults ?? p.guests));
       const perAdult = Math.min(
         nights * rate.perAdultNightCents,
         rate.capPerAdultCents,

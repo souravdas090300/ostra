@@ -33,7 +33,7 @@ export function PriceBreakdown({ snapshot }: { snapshot: PriceSnapshot }) {
       {s.vatMode !== "NONE" && (
         <div className="flex justify-between">
           <span>
-            VAT ({(s.vatRateBps / 100).toFixed(0)}%
+            VAT ({Number((s.vatRateBps / 100).toFixed(2))}%
             {s.vatMode === "INCLUDED" ? ", included" : ""})
           </span>
           <span>{eur(s.vatCents)}</span>

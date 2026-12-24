@@ -155,7 +155,14 @@ export function evaluateApartment(
 export function shiftedWindows(
   apt: AptInput,
   stays: StayRow[],
-  p: { inYmd: string; outYmd: string; guests: number; today: string; now: Date },
+  p: {
+    inYmd: string;
+    outYmd: string;
+    guests: number;
+    adults?: number;
+    today: string;
+    now: Date;
+  },
   maxShift = 7,
   limit = 3,
 ) {

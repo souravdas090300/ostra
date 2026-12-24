@@ -214,7 +214,9 @@ export async function handleEnquiry(i: InboundInput, now = new Date()): Promise<
         checkIn: new Date(ctx.saved.checkInYmd),
         checkOut: new Date(ctx.saved.checkOutYmd),
         guests: ctx.saved.guests,
-        adults: ctx.saved.adults ?? null,
+        // Only overwrite adults when this turn supplied a count — a later
+        // turn repeating dates/guests must not erase an earlier value.
+        ...(ctx.saved.adults != null ? { adults: ctx.saved.adults } : {}),
       },
     });
   } else if (ctx.saved.adults != null) {
@@ -267,6 +269,11 @@ export async function handleEnquiry(i: InboundInput, now = new Date()): Promise<
           quotedCents:
             matchingResult.breakdown?.grandTotalCents ??
             matchingResult.totalCents,
+          // Persist the adult count that produced this quote so follow-up
+          // re-quotes and conversion use the same figure.
+          ...(matchingResult.adults != null
+            ? { adults: matchingResult.adults }
+            : {}),
         },
       });
     }
