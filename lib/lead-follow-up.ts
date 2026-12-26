@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { getAvailabilityFresh } from "./availability";
 import { sendWhatsApp } from "./whatsapp";
 import { windowOpen } from "./reply-window";
 import { reportError } from "./report-error";
@@ -78,6 +79,53 @@ export async function sendFollowUpToLead(leadId: string): Promise<{ sent: boolea
 
   if (lead.status !== "QUOTED") {
     return { sent: false, reason: "Lead not in QUOTED status" };
+  }
+
+  // Stale-price check: refresh calendars, re-quote and compare the grand
+  // total (incl. VAT/eco). Only a different total is a price change;
+  // unavailable or unverified calendars are flagged with their own reason.
+  if (
+    lead.quotedCents != null &&
+    lead.checkIn &&
+    lead.checkOut &&
+    lead.guests &&
+    lead.apartmentId
+  ) {
+    const { results } = await getAvailabilityFresh(lead.ownerId, {
+      checkIn: lead.checkIn,
+      checkOut: lead.checkOut,
+      guests: lead.guests,
+      adults: lead.adults ?? undefined,
+      apartmentId: lead.apartmentId,
+    });
+    const current = results.find(
+      (r) => r.apartmentId === lead.apartmentId,
+    );
+    if (!current?.available) {
+      const reason =
+        current?.reason === "CALENDAR_UNVERIFIED"
+          ? "Calendar could not be verified"
+          : "Quoted stay is no longer available";
+      await prisma.lead.update({
+        where: { id: leadId },
+        data: { status: "NEEDS_HOST", needsHostReason: reason },
+      });
+      log("info", "lead_follow_up_unavailable", { leadId, phone: lead.phone });
+      return { sent: false, reason };
+    }
+    const currentTotal =
+      current.breakdown?.grandTotalCents ?? current.totalCents;
+    if (currentTotal !== lead.quotedCents) {
+      await prisma.lead.update({
+        where: { id: leadId },
+        data: {
+          status: "NEEDS_HOST",
+          needsHostReason: "Price changed since quote",
+        },
+      });
+      log("info", "lead_follow_up_price_changed", { leadId, phone: lead.phone });
+      return { sent: false, reason: "Price changed since quote" };
+    }
   }
 
   // Check if lead has recently said to stop

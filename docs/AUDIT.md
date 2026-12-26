@@ -162,3 +162,22 @@ No lint rule was added, disabled, or loosened by this change.
 | In-process driver: Node runtime only, `ENABLE_IN_PROCESS_SCHEDULER=1` only, single registration | `instrumentation.ts`; `tests/scheduler-driver.test.ts` "does nothing when ENABLE_IN_PROCESS_SCHEDULER is not set", "does nothing outside the nodejs runtime", "registers a 60s interval when enabled on nodejs", "registers only once across repeated calls" | Passed |
 | 24-hour fake-clock end-to-end | `tests/scheduler-e2e.test.ts` "runs each job the expected number of times over 24 hours" — send-scheduled 288, inbound-recovery 288, sync-calendars 48, 15-minute jobs 96, sync-templates 24, retention 1, weekly-summary 1 | Passed against PostgreSQL |
 | Job functions no longer self-wrap in `withJobRun` (scheduler owns JobRun records); inverted `inboundRecoveryJob` date range fixed | `lib/jobs.ts`, `lib/job-run.ts` | Implemented; covered by the tests above |
+
+## VAT and Malta eco-contribution in quotes (OSTRA_PHASES_E1_E3_ENQUIRIES addendum)
+
+| Area | Evidence | Result |
+| ---- | -------- | ------ |
+| Schema: `VatMode`, `AccommodationType`, `EcoRate`, Owner tax fields, `Booking.priceSnapshot`/`adults`, `Lead.adults` | `prisma/schema.prisma`; migration `20261216154605_vat_eco` (incl. 4 seeded EcoRate rows, 2027 rows `confirmed=false`) | Applied on dev DB |
+| Pure maths: NONE/INCLUDED/ADDED, half-up rounding, cleaning fee in/out of base, zero/large totals, INCLUDED extraction EUR 107.00 → EUR 7.00 VAT, ADDED EUR 100.00 → EUR 7.00 | `lib/tax.ts`; `tests/tax.test.ts` "VAT NONE/INCLUDED/ADDED", "edge cases" | 16 tests passed |
+| Eco: 2026 cap after 15 nights, 2027 short-let/collective rates, adults default = guests, check-in-date rate selection across 2027-01-01, unconfirmed flag propagated, eco outside VAT base | `lib/tax.ts`; `tests/tax.test.ts` "eco-contribution", "pickEcoRate" | Passed |
+| `computeAvailability`/`getAvailability` return `breakdown` and `totalCents === grandTotalCents` | `lib/availability-core.ts`, `lib/availability.ts` | Implemented; tax tests cover `computeBreakdown` |
+| E1 quote panel breakdown (nights, cleaning, VAT line, eco line, grand total, unconfirmed badge, estimate disclaimer, "not confirmed" notice) | `components/TryDates.tsx`, `components/PriceBreakdown.tsx` | Implemented |
+| E2 tool: `adults` param on `check_availability`/`save_lead_details`; result adds `nights_eur`, `accommodation_eur`, `vat_eur`, `vat_included`, `vat_mode`, `eco_eur`, `grand_total_eur`, `eco_rate_confirmed`, `eco_adults`, `tax_estimate`, `tax_confirmed`; amount guard allows every breakdown line | `lib/enquiry-tools.ts` | Implemented |
+| Prompt rules: breakdown in guest's language, VAT inclusion stated, eco separate-by-law estimate, adults question, no tax advice, no rates outside tool results, never waive eco | `lib/enquiry-assistant.ts` rule 12 | Implemented |
+| Quote detection: `Lead.quotedCents` = `breakdown.grandTotalCents`; Phase 12 follow-up re-quotes and cancels with "Price changed since quote" on any difference | `lib/enquiry.ts`, `lib/lead-follow-up.ts` | Implemented |
+| Lead→booking: copies `adults`, stores `Booking.priceSnapshot = breakdown`; booking page shows read-only breakdown + "Calculate price" for direct bookings | `app/(app)/leads/actions.ts`, `app/(app)/bookings/actions.ts`, `app/(app)/bookings/[id]/page.tsx` | Implemented |
+| Settings `/settings/taxes`: VAT mode/rate/cleaning-fee, eco switch, read-only rate table with "Announced, not yet confirmed" badge, accountant tick (`taxConfirmedAt`, cleared on any change) | `app/(app)/settings/taxes/`, `components/TaxSettingsForm.tsx` | Implemented |
+| Apartment `accommodationType` select on create/edit | `lib/validation.ts`, `components/ApartmentForm.tsx`, `app/(app)/apartments/[id]/page.tsx` | Implemented |
+| Owner scoping on settings actions | `requireOwner()` + `where: { id: session.id }` in `updateTaxSettings` | Implemented |
+| January 2027 change is data-only (flip `confirmed` / edit `EcoRate`) | `EcoRate` rows seeded `confirmed=false` for 2027 | Verified |
+| LLM evals (opt-in, 10 languages, injection, VAT question) | — | Not run (requires live Gemini key; opt-in per spec) |
