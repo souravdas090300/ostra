@@ -1,8 +1,16 @@
+const appUrl = (() => {
+  try {
+    return new URL(process.env.APP_URL || "http://localhost:3000");
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+})();
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   experimental: {
     serverActions: {
-      allowedOrigins: [new URL(process.env.APP_URL || "http://localhost:3000").host],
+      allowedOrigins: [appUrl.host],
       bodySizeLimit: "1mb",
     },
   },
