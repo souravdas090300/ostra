@@ -56,6 +56,7 @@ export const authConfig: NextAuthConfig = {
     authorized({ auth, request }) {
       const path = request.nextUrl.pathname;
       const PUBLIC = [
+        /^\/$/,
         /^\/login$/,
         /^\/admin\/login$/,
         /^\/privacy$/,
