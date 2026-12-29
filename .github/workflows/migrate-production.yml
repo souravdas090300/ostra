@@ -35,7 +35,7 @@ jobs:
           echo "::error::Backup not confirmed. Re-run this workflow with 'confirm_backup' checked after taking a backup of the production database."
           exit 1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
