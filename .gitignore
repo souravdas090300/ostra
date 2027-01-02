@@ -14,7 +14,6 @@ dist/
 # ALL other env files must be ignored for security
 .env
 .env.dev
-.env.local
 .env.development
 .env.prod
 .env.test
@@ -62,16 +61,8 @@ service-account.json
 secrets/
 *.secret
 secrets.*
-
-<<<<<<< HEAD
-# Disposable local test Postgres cluster (never commit)
-=======
-<<<<<<< HEAD
-# Disposable local test Postgres cluster (never commit)
-=======
-# Local throwaway test Postgres cluster
->>>>>>> chore/production-migrate-workflow
->>>>>>> main
+.env.local
+.env.*.local
 .pgtest-data/
 .pgtest.log
 

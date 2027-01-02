@@ -18,6 +18,7 @@ export default defineConfig(() => {
       fileParallelism: false,
       env: testEnv,
       exclude: [...configDefaults.exclude, "e2e/**"],
+      globalSetup: "./tests/global-setup.ts",
     },
     resolve: {
       alias: {
