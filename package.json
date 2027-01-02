@@ -28,7 +28,7 @@
     "@neon/env": "^1.6.3",
     "@prisma/client": "^5.22.0",
     "@sentry/nextjs": "^11.11.0",
-    "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.5",
     "bcryptjs": "^3.0.3",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
@@ -39,7 +39,7 @@
     "prisma": "^5.22.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "undici": "^8.12.2",
+    "undici": "^8.12.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -49,13 +49,19 @@
     "@types/react-dom": "^19.0.2",
     "autoprefixer": "^10.6.2",
     "cross-env": "^10.1.0",
+    "dotenv": "^18.0.10",
     "eslint": "^10.15.0",
-    "eslint-config-next": "^15.1.6",
+    "eslint-config-next": "^16.4.6",
     "postcss": "^8.4.49",
     "prettier": "^3.4.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5.7.3",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@sentry/bundler-plugins": {
+      "glob": "^15.0.21"
+    }
   }
 }

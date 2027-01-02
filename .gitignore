@@ -14,7 +14,6 @@ dist/
 # ALL other env files must be ignored for security
 .env
 .env.dev
-.env.local
 .env.prod
 !.env.example
 
@@ -60,7 +59,7 @@ service-account.json
 secrets/
 *.secret
 secrets.*
-
-# Disposable local test Postgres cluster (never commit)
+.env.local
+.env.*.local
 .pgtest-data/
 .pgtest.log

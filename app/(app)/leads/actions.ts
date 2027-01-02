@@ -10,6 +10,7 @@ import { translateText, missingTokens, ReplyTranslationError } from "@/lib/trans
 import { rateLimit } from "@/lib/rate-limit";
 import { validateDateRange, MAX_TEXT, SimpleState, PreviewState, saveOriginalBody } from "@/lib/validation";
 import { reportError } from "@/lib/report-error";
+import { getPriceBreakdown } from "@/lib/availability";
 
 export async function previewLeadReply(
   leadId: string,
@@ -208,6 +209,29 @@ export async function convertLeadToBooking(
   const checkInDate = new Date(checkIn);
   const checkOutDate = new Date(checkOut);
 
+  // Snapshot the price breakdown so later rate/tax changes never alter
+  // this booking's price. If the lead was quoted and the price has since
+  // changed, block conversion so the host re-confirms the new total.
+  const breakdown = await getPriceBreakdown(session.id, {
+    checkIn: checkInDate,
+    checkOut: checkOutDate,
+    guests,
+    adults: lead.adults ?? undefined,
+    apartmentId,
+  });
+  if (
+    lead.quotedCents != null &&
+    breakdown != null &&
+    breakdown.grandTotalCents !== lead.quotedCents
+  ) {
+    return {
+      error: `Price changed since the quote (€${(lead.quotedCents / 100).toFixed(2)} → €${(breakdown.grandTotalCents / 100).toFixed(2)}). Re-check the quote before converting.`,
+    };
+  }
+  // Adults can never exceed the guest count.
+  const adults =
+    lead.adults != null ? Math.min(guests, Math.max(0, lead.adults)) : null;
+
   try {
     const booking = await prisma.booking.create({
       data: {
@@ -220,6 +244,8 @@ export async function convertLeadToBooking(
         guestPhone: lead.phone,
         guestLanguage: lead.language,
         guests,
+        adults,
+        priceSnapshot: breakdown ?? undefined,
         optedInAt: new Date(),
       },
     });
