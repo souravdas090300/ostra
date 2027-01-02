@@ -10,6 +10,8 @@ declare module "next-auth" {
       defaultGuestLanguage: string;
       isAdmin?: boolean;
       iat?: number;
+      pwdStamp?: string | null;
+      sv?: number;
     } & DefaultSession["user"];
   }
 
@@ -19,6 +21,8 @@ declare module "next-auth" {
     hostLanguage: string;
     defaultGuestLanguage: string;
     isAdmin?: boolean;
+    pwdStamp?: string | null;
+    sessionVersion?: number;
   }
 }
 
@@ -29,6 +33,9 @@ declare module "next-auth/jwt" {
     defaultGuestLanguage?: string;
     isAdmin?: boolean;
     iat?: number;
+    pwdStamp?: string | null;
+    ownerId?: string;
+    sv?: number;
   }
 }
 
