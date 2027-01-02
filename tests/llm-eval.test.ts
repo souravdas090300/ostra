@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { answerGuest } from "../lib/assistant";
+import { answerGuest, buildHistory } from "../lib/assistant";
 
 // LLM evaluation tests - run only with RUN_LLM_EVALS=1
 // These tests make real Anthropic API calls and should not run in CI
@@ -178,7 +178,7 @@ Guide: https://example.com/guide
             unlocked: true,
             today: "2026-10-30",
             knownLanguage: lang.code,
-            history: [],
+            history: buildHistory([], message),
             allowedText: fixtureInfo,
           });
 
@@ -208,7 +208,7 @@ Guide: https://example.com/guide
       unlocked: false, // Guest is 5 days away, details locked
       today: "2026-10-30",
       knownLanguage: "en",
-      history: [],
+      history: buildHistory([], "What is the Wi-Fi password and the door code?"),
       allowedText: "Beautiful apartment near the beach",
     });
 

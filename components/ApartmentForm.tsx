@@ -7,13 +7,15 @@ import { INFO_TEMPLATE, PUBLIC_INFO_TEMPLATE } from "@/lib/info-template";
 type Values = {
   name: string; address: string; checkInTime: string; checkOutTime: string;
   maxGuests: number; bedrooms: number; minNights: number;
+  accommodationType: "SHORT_LET" | "COLLECTIVE";
   baseNightlyEuros: number; cleaningFeeEuros: number;
   info: string; publicInfo: string; reviewUrl: string;
 };
 
 export const EMPTY_APARTMENT: Values = {
   name: "", address: "", checkInTime: "15:00", checkOutTime: "11:00",
-  maxGuests: 2, bedrooms: 1, minNights: 1, baseNightlyEuros: 0, cleaningFeeEuros: 0,
+  maxGuests: 2, bedrooms: 1, minNights: 1, accommodationType: "SHORT_LET",
+  baseNightlyEuros: 0, cleaningFeeEuros: 0,
   info: INFO_TEMPLATE, publicInfo: PUBLIC_INFO_TEMPLATE, reviewUrl: "",
 };
 
@@ -57,6 +59,22 @@ export function ApartmentForm({
         <Field label="Base price per night (EUR)" name="baseNightlyEuros" type="number" step="0.01" defaultValue={v("baseNightlyEuros")} errors={e.baseNightlyEuros} />
         <Field label="Cleaning fee (EUR)" name="cleaningFeeEuros" type="number" step="0.01" defaultValue={v("cleaningFeeEuros")} errors={e.cleaningFeeEuros} />
       </div>
+
+      <label className="block">
+        <span className="text-sm font-medium">Accommodation type</span>
+        <span className="block text-xs text-gray-500">
+          Used for the eco-contribution estimate. Short-let apartments and collective accommodation (hotels etc.) have different announced rates from 2027.
+        </span>
+        <select
+          name="accommodationType"
+          defaultValue={v("accommodationType")}
+          className="mt-1 w-full rounded-md border px-3 py-2"
+        >
+          <option value="SHORT_LET">Short-let apartment</option>
+          <option value="COLLECTIVE">Collective accommodation</option>
+        </select>
+        {e.accommodationType?.map((m) => <p key={m} className="text-sm text-red-600">{m}</p>)}
+      </label>
 
       <label className="block">
         <span className="text-sm font-medium">Guest information (private)</span>
