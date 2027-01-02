@@ -2,11 +2,13 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { runTool, dataTools, RESPOND_TOOL } from "@/lib/enquiry-tools";
 import { prisma } from "@/lib/db";
 import { getAvailability, findAlternatives, ensureFreshCalendars, getAvailabilityFresh } from "@/lib/availability";
+import { unsupportedAmounts } from "@/lib/enquiry-guards";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
     apartment: { findFirst: vi.fn(), findMany: vi.fn() },
     lead: { update: vi.fn() },
+    owner: { findUnique: vi.fn().mockResolvedValue({ taxConfirmedAt: new Date() }) },
   },
 }));
 vi.mock("@/lib/availability");
@@ -185,6 +187,70 @@ describe("E2 - Enquiry Tool Runner", () => {
       expect(parsed.available).toBe(true);
       expect(parsed.apartments).toHaveLength(1);
       expect(parsed.apartments[0].total_eur).toBe(50);
+    });
+
+    it("adds every tax breakdown line to allowedAmounts and returns breakdown fields", async () => {
+      const breakdown = {
+        nightsCents: 30000,
+        cleaningCents: 3000,
+        vatMode: "ADDED" as const,
+        vatRateBps: 700,
+        vatCents: 2310,
+        accommodationTotalCents: 35310,
+        ecoCents: 900,
+        grandTotalCents: 36210,
+        ecoDetail: {
+          adults: 2,
+          nights: 3,
+          perAdultNightCents: 150,
+          capPerAdultCents: 2250,
+          confirmed: true,
+        },
+      };
+      vi.mocked(getAvailabilityFresh).mockResolvedValue({
+        results: [
+          {
+            apartmentId: "apt-1",
+            name: "Test Apt",
+            available: true,
+            nights: 3,
+            minNights: 1,
+            maxGuests: 4,
+            bedrooms: 1,
+            totalCents: 36210,
+            cleaningFeeCents: 3000,
+            breakdown,
+            verified: true,
+          },
+        ],
+        calendarsStale: false,
+      });
+
+      const result = await runTool(
+        "check_availability",
+        { check_in: "2026-10-25", check_out: "2026-10-28", guests: 2, adults: 2 },
+        mockCtx,
+      );
+
+      const parsed = JSON.parse(result);
+      const apt = parsed.apartments[0];
+      expect(apt.nights_eur).toBe(300);
+      expect(apt.accommodation_eur).toBe(353.1);
+      expect(apt.vat_eur).toBe(23.1);
+      expect(apt.vat_included).toBe(false);
+      expect(apt.vat_mode).toBe("ADDED");
+      expect(apt.eco_eur).toBe(9);
+      expect(apt.grand_total_eur).toBe(362.1);
+      expect(apt.eco_rate_confirmed).toBe(true);
+      expect(apt.tax_estimate).toBe(true);
+
+      // Amount guard accepts every line the tool returned
+      const goodReply =
+        "Total €362.10: €300.00 nights, €30.00 cleaning, €23.10 VAT, €9.00 eco.";
+      expect(unsupportedAmounts(goodReply, mockCtx.allowedAmounts)).toBe(false);
+      // ...and still rejects an invented amount
+      const badReply = "Or €350.00 if you prefer.";
+      expect(unsupportedAmounts(badReply, mockCtx.allowedAmounts)).toBe(true);
     });
   });
 

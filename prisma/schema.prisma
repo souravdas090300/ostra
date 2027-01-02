@@ -10,10 +10,26 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum VatMode {
+  NONE
+  INCLUDED
+  ADDED
+}
+
+enum AccommodationType {
+  SHORT_LET
+  COLLECTIVE
+}
+
 model Owner {
   id                  String      @id @default(cuid())
   email               String      @unique
   passwordHash        String
+  vatMode             VatMode     @default(NONE)
+  vatRateBps          Int         @default(700) // basis points: 700 = 7.00%
+  vatOnCleaningFee    Boolean     @default(true)
+  ecoContributionOn   Boolean     @default(false)
+  taxConfirmedAt      DateTime?
   hostLanguage        String      @default("en")
   defaultGuestLanguage String     @default("en")
   fallbackLanguage    String      @default("en")
@@ -53,6 +69,7 @@ model Apartment {
   baseNightlyCents Int      @default(0)
   cleaningFeeCents Int      @default(0)
   minNights        Int      @default(1)
+  accommodationType AccommodationType @default(SHORT_LET)
   reviewUrl        String?  // https link where guests leave a review
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -96,6 +113,8 @@ model Booking {
   guestPhone   String?
   guestLanguage String? // ISO 639-1 code
   guests       Int?     // number of guests, if known
+  adults       Int?     // guests aged 18+, for eco-contribution estimate
+  priceSnapshot Json?   // full price breakdown captured when quoted/converted
   notes        String?  // private notes for the host
   isBlock      Boolean  @default(false)  // host-blocked dates, not a guest stay
   messagesPaused Boolean @default(false)    // host paused automatic messages (used in Phase 6)
@@ -326,6 +345,7 @@ model Lead {
   checkIn            DateTime?
   checkOut           DateTime?
   guests             Int?
+  adults             Int?
   apartmentId        String?
   apartment          Apartment? @relation(fields: [apartmentId], references: [id], onDelete: SetNull)
   quotedCents        Int?
@@ -345,6 +365,20 @@ model Lead {
 
   @@unique([ownerId, phone])
   @@index([ownerId, status, lastInboundAt])
+}
+
+// Eco-contribution rates, effective-dated. Operator-maintained via migrations/seed.
+// confirmed=false means announced but not yet in law.
+model EcoRate {
+  id                 String            @id @default(cuid())
+  type               AccommodationType
+  effectiveFrom      DateTime          @db.Date
+  perAdultNightCents Int
+  capPerAdultCents   Int
+  confirmed          Boolean           @default(true)
+  note               String?
+
+  @@unique([type, effectiveFrom])
 }
 
 model LeadMessage {
