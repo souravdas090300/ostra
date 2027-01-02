@@ -214,7 +214,15 @@ export async function handleEnquiry(i: InboundInput, now = new Date()): Promise<
         checkIn: new Date(ctx.saved.checkInYmd),
         checkOut: new Date(ctx.saved.checkOutYmd),
         guests: ctx.saved.guests,
+        // Only overwrite adults when this turn supplied a count — a later
+        // turn repeating dates/guests must not erase an earlier value.
+        ...(ctx.saved.adults != null ? { adults: ctx.saved.adults } : {}),
       },
+    });
+  } else if (ctx.saved.adults != null) {
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: { adults: ctx.saved.adults },
     });
   }
   if (ctx.saved.apartmentId) {
@@ -258,7 +266,14 @@ export async function handleEnquiry(i: InboundInput, now = new Date()): Promise<
         where: { id: lead.id },
         data: {
           status: "QUOTED",
-          quotedCents: matchingResult.totalCents,
+          quotedCents:
+            matchingResult.breakdown?.grandTotalCents ??
+            matchingResult.totalCents,
+          // Persist the adult count that produced this quote so follow-up
+          // re-quotes and conversion use the same figure.
+          ...(matchingResult.adults != null
+            ? { adults: matchingResult.adults }
+            : {}),
         },
       });
     }

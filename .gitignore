@@ -14,7 +14,10 @@ dist/
 # ALL other env files must be ignored for security
 .env
 .env.dev
+.env.local
+.env.development
 .env.prod
+.env.test
 !.env.example
 
 # Vercel (removed - using Railway)
@@ -60,7 +63,15 @@ secrets/
 *.secret
 secrets.*
 
+<<<<<<< HEAD
 # Disposable local test Postgres cluster (never commit)
+=======
+<<<<<<< HEAD
+# Disposable local test Postgres cluster (never commit)
+=======
+# Local throwaway test Postgres cluster
+>>>>>>> chore/production-migrate-workflow
+>>>>>>> main
 .pgtest-data/
 .pgtest.log
 

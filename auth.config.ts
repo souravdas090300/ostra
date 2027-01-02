@@ -22,6 +22,24 @@ export const authConfig: NextAuthConfig = {
         const email = parsed.data.email.trim().toLowerCase();
         const ip = clientIp(new Headers(request?.headers));
         if (await isLockedOut(email, ip)) return null;
+
+        // Platform admin: env-based credentials, not an Owner row.
+        const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+        const adminHash = process.env.ADMIN_PASSWORD_HASH;
+        if (adminEmail && adminHash && email === adminEmail) {
+          const ok = await bcrypt.compare(parsed.data.password, adminHash);
+          if (ok) {
+            return {
+              id: "admin",
+              email,
+              hostLanguage: "en",
+              defaultGuestLanguage: "en",
+              isAdmin: true,
+            };
+          }
+          return null;
+        }
+
         const owner = await prisma.owner.findUnique({ where: { email } });
         const ok = await bcrypt.compare(
           parsed.data.password,
@@ -44,7 +62,9 @@ export const authConfig: NextAuthConfig = {
     authorized({ auth, request }) {
       const path = request.nextUrl.pathname;
       const PUBLIC = [
+        /^\/$/,
         /^\/login$/,
+        /^\/admin\/login$/,
         /^\/privacy$/,
         /^\/api\/auth\//,
         /^\/api\/health/,
@@ -61,6 +81,7 @@ export const authConfig: NextAuthConfig = {
     jwt({ token, user }) {
       if (user) {
         token.ownerId = user.id;
+        token.isAdmin = user.isAdmin;
         token.pwdStamp = user.pwdStamp ?? null;
         token.sv = user.sessionVersion ?? 0;
       }
@@ -68,6 +89,7 @@ export const authConfig: NextAuthConfig = {
     },
     session({ session, token }) {
       if (token.ownerId) session.user.id = token.ownerId as string;
+      if (token.isAdmin) session.user.isAdmin = true;
       session.user.pwdStamp = token.pwdStamp ?? null;
       session.user.sv = token.sv ?? 0;
       return session;

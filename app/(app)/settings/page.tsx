@@ -22,6 +22,9 @@ export default async function SettingsPage() {
         <Link href="/settings/enquiries" className="block text-blue-600 hover:text-blue-800">
           Enquiry assistant →
         </Link>
+        <Link href="/settings/taxes" className="block text-blue-600 hover:text-blue-800">
+          Taxes &amp; eco-contribution →
+        </Link>
         <Link href="/settings/messages" className="block text-blue-600 hover:text-blue-800">
           Message templates →
         </Link>

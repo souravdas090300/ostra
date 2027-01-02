@@ -8,6 +8,7 @@ declare module "next-auth" {
       email: string;
       hostLanguage: string;
       defaultGuestLanguage: string;
+      isAdmin?: boolean;
       iat?: number;
       pwdStamp?: string | null;
       sv?: number;
@@ -19,6 +20,7 @@ declare module "next-auth" {
     email: string;
     hostLanguage: string;
     defaultGuestLanguage: string;
+    isAdmin?: boolean;
     pwdStamp?: string | null;
     sessionVersion?: number;
   }
@@ -29,6 +31,7 @@ declare module "next-auth/jwt" {
     id?: string;
     hostLanguage?: string;
     defaultGuestLanguage?: string;
+    isAdmin?: boolean;
     iat?: number;
     pwdStamp?: string | null;
     ownerId?: string;
