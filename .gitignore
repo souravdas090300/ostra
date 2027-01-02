@@ -14,7 +14,9 @@ dist/
 # ALL other env files must be ignored for security
 .env
 .env.dev
+.env.development
 .env.prod
+.env.test
 !.env.example
 
 # Vercel (removed - using Railway)
