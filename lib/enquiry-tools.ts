@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { isValidYmd } from "./dates";
-import { maltaYmd } from "./time";
-import { ensureFreshCalendars, getAvailability, findAlternatives, getAvailabilityFresh } from "./availability";
+import { findAlternatives, getAvailabilityFresh } from "./availability";
 import { prisma } from "./db";
+import type { Breakdown } from "./tax";
 
 export type TurnContext = {
   ownerId: string;
@@ -10,17 +10,23 @@ export type TurnContext = {
   now: Date;
   results: Map<
     string,
-    AvailabilityResult & { inYmd: string; outYmd: string; guests: number }
+    AvailabilityResult & {
+      inYmd: string;
+      outYmd: string;
+      guests: number;
+      adults?: number;
+    }
   >;
   saved: {
     name?: string;
     checkInYmd?: string;
     checkOutYmd?: string;
     guests?: number;
+    adults?: number;
     apartmentId?: string;
   };
-  allowedAmounts: Set<number>; // euros as numbers, from tool results only
-  allowedText: string; // public information, apartment names, tool text, for the link and number guard
+  allowedAmounts: Set<number>;
+  allowedText: string; 
 };
 
 type AvailabilityResult = {
@@ -34,33 +40,22 @@ type AvailabilityResult = {
   bedrooms: number;
   totalCents?: number;
   cleaningFeeCents?: number;
+  breakdown?: Breakdown;
   nightly?: { date: string; cents: number }[];
   verified: boolean;
 };
 
 const CHECK_AVAILABILITY = {
   name: "check_availability",
-  description:
-    "Check availability and pricing for apartments. Always call this before quoting prices.",
-  input_schema: {
-    type: "object" as const,
+  description: "Check availability and pricing for apartments. Always call this before quoting prices.",
+  parameters: {
+    type: "object",
     properties: {
-      check_in: {
-        type: "string",
-        description: "Check-in date in YYYY-MM-DD format",
-      },
-      check_out: {
-        type: "string",
-        description: "Check-out date in YYYY-MM-DD format",
-      },
-      guests: {
-        type: "number",
-        description: "Number of guests (1-30)",
-      },
-      apartment_name: {
-        type: "string",
-        description: "Optional: specific apartment name to check",
-      },
+      check_in: { type: "string", description: "Check-in date in YYYY-MM-DD format" },
+      check_out: { type: "string", description: "Check-out date in YYYY-MM-DD format" },
+      guests: { type: "number", description: "Number of guests (1-30)" },
+      adults: { type: "number", description: "Optional: guests aged 18 or over, for the eco-contribution estimate. Ask the guest if unknown." },
+      apartment_name: { type: "string", description: "Optional: specific apartment name to check" },
     },
     required: ["check_in", "check_out", "guests"],
   },
@@ -69,13 +64,10 @@ const CHECK_AVAILABILITY = {
 const GET_APARTMENT_INFO = {
   name: "get_apartment_info",
   description: "Get public information about an apartment (never private details like codes or address).",
-  input_schema: {
-    type: "object" as const,
+  parameters: {
+    type: "object",
     properties: {
-      apartment_name: {
-        type: "string",
-        description: "Name of the apartment",
-      },
+      apartment_name: { type: "string", description: "Name of the apartment" },
     },
     required: ["apartment_name"],
   },
@@ -84,29 +76,15 @@ const GET_APARTMENT_INFO = {
 const SAVE_LEAD_DETAILS = {
   name: "save_lead_details",
   description: "Save or update the lead's enquiry details (dates, guests, apartment preference).",
-  input_schema: {
-    type: "object" as const,
+  parameters: {
+    type: "object",
     properties: {
-      name: {
-        type: "string",
-        description: "Guest's first name (max 60 characters)",
-      },
-      check_in: {
-        type: "string",
-        description: "Check-in date in YYYY-MM-DD format",
-      },
-      check_out: {
-        type: "string",
-        description: "Check-out date in YYYY-MM-DD format",
-      },
-      guests: {
-        type: "number",
-        description: "Number of guests",
-      },
-      apartment_name: {
-        type: "string",
-        description: "Preferred apartment name",
-      },
+      name: { type: "string", description: "Guest's first name (max 60 characters)" },
+      check_in: { type: "string", description: "Check-in date in YYYY-MM-DD format" },
+      check_out: { type: "string", description: "Check-out date in YYYY-MM-DD format" },
+      guests: { type: "number", description: "Number of guests" },
+      adults: { type: "number", description: "Guests aged 18 or over, if known" },
+      apartment_name: { type: "string", description: "Preferred apartment name" },
     },
     required: [],
   },
@@ -115,17 +93,11 @@ const SAVE_LEAD_DETAILS = {
 const HANDOFF_TO_HOST = {
   name: "handoff_to_host",
   description: "Escalate the conversation to the host. Use this for questions the AI cannot answer, payment discussions, special requests, or when unsure.",
-  input_schema: {
-    type: "object" as const,
+  parameters: {
+    type: "object",
     properties: {
-      reason: {
-        type: "string",
-        description: "Short English reason for the handoff (max 300 characters)",
-      },
-      urgent: {
-        type: "boolean",
-        description: "True only for emergencies or urgent issues",
-      },
+      reason: { type: "string", description: "Short English reason for the handoff (max 300 characters)" },
+      urgent: { type: "boolean", description: "True only for emergencies or urgent issues" },
     },
     required: ["reason"],
   },
@@ -134,71 +106,31 @@ const HANDOFF_TO_HOST = {
 const MARK_DO_NOT_CONTACT = {
   name: "mark_do_not_contact",
   description: "Mark the lead as opting out when the guest asks to stop receiving messages.",
-  input_schema: {
-    type: "object" as const,
-    properties: {},
-    required: [],
-  },
+  parameters: { type: "object", properties: {}, required: [] },
 };
 
 const RESPOND = {
   name: "respond",
   description: "Send the reply to the guest and report what happened. This is the last tool call.",
-  input_schema: {
-    type: "object" as const,
+  parameters: {
+    type: "object",
     properties: {
-      language: {
-        type: "string",
-        description:
-          "ISO 639-1 code of the language of the guest's latest message (nb for Norwegian).",
-      },
-      reply: {
-        type: "string",
-        description: "The WhatsApp message to send to the guest, in the guest's language.",
-      },
-      escalate: {
-        type: "boolean",
-        description: "True if the host must handle this.",
-      },
-      urgent: {
-        type: "boolean",
-        description: "True only for emergencies.",
-      },
-      reason: {
-        type: "string",
-        description: "Short English reason when escalate is true, otherwise empty.",
-      },
-      host_summary: {
-        type: "string",
-        description: "One or two sentences for the host, in the host's language.",
-      },
-      opt_out: {
-        type: "boolean",
-        description: "True if the guest asked to stop receiving messages.",
-      },
+      language: { type: "string", description: "ISO 639-1 code of the language of the guest's latest message (nb for Norwegian)." },
+      reply: { type: "string", description: "The WhatsApp message to send to the guest, in the guest's language." },
+      escalate: { type: "boolean", description: "True if the host must handle this." },
+      urgent: { type: "boolean", description: "True only for emergencies." },
+      reason: { type: "string", description: "Short English reason when escalate is true, otherwise empty." },
+      host_summary: { type: "string", description: "One or two sentences for the host, in the host's language." },
+      opt_out: { type: "boolean", description: "True if the guest asked to stop receiving messages." },
     },
     required: ["language", "reply", "escalate", "urgent", "reason", "host_summary", "opt_out"],
   },
 };
 
-const checkAvailabilityInput = z.object({
-  check_in: z.string(),
-  check_out: z.string(),
-  guests: z.number(),
-  apartment_name: z.string().optional(),
-});
+const checkAvailabilityInput = z.object({ check_in: z.string(), check_out: z.string(), guests: z.number(), adults: z.number().int().min(0).max(30).optional(), apartment_name: z.string().optional() });
 const apartmentInfoInput = z.object({ apartment_name: z.string() });
-const saveLeadDetailsInput = z.object({
-  name: z.string().optional(),
-  check_in: z.string().optional(),
-  check_out: z.string().optional(),
-  guests: z.number().optional(),
-  apartment_name: z.string().optional(),
-});
-const handoffInput = z.object({
-  reason: z.string(),
-  urgent: z.boolean().optional(),
-});
+const saveLeadDetailsInput = z.object({ name: z.string().optional(), check_in: z.string().optional(), check_out: z.string().optional(), guests: z.number().optional(), adults: z.number().int().min(0).max(30).optional(), apartment_name: z.string().optional() });
+const handoffInput = z.object({ reason: z.string(), urgent: z.boolean().optional() });
 const doNotContactInput = z.object({});
 
 export const dataTools = [CHECK_AVAILABILITY, GET_APARTMENT_INFO, SAVE_LEAD_DETAILS, HANDOFF_TO_HOST, MARK_DO_NOT_CONTACT];
@@ -246,7 +178,7 @@ async function runCheckAvailability(
   input: z.infer<typeof checkAvailabilityInput>,
   ctx: TurnContext,
 ): Promise<string> {
-  const { check_in, check_out, guests, apartment_name } = input;
+  const { check_in, check_out, guests, adults, apartment_name } = input;
 
   // Validate dates
   if (!isValidYmd(check_in) || !isValidYmd(check_out)) {
@@ -282,11 +214,17 @@ async function runCheckAvailability(
     apartmentId = apt.id;
   }
 
+  const ownerTax = await prisma.owner.findUnique({
+    where: { id: ctx.ownerId },
+    select: { taxConfirmedAt: true },
+  });
+
   // Sync calendars if stale and get availability with stale flag
   const { results, calendarsStale } = await getAvailabilityFresh(ctx.ownerId, {
     checkIn: new Date(check_in),
     checkOut: new Date(check_out),
     guests,
+    adults,
     apartmentId,
     now: ctx.now,
   });
@@ -298,12 +236,19 @@ async function runCheckAvailability(
       inYmd: check_in,
       outYmd: check_out,
       guests,
+      adults: adults ?? guests,
     });
-    if (r.totalCents) {
-      ctx.allowedAmounts.add(r.totalCents / 100);
-    }
-    if (r.cleaningFeeCents) {
-      ctx.allowedAmounts.add(r.cleaningFeeCents / 100);
+    const amounts = [
+      r.totalCents,
+      r.cleaningFeeCents,
+      r.breakdown?.nightsCents,
+      r.breakdown?.vatCents,
+      r.breakdown?.accommodationTotalCents,
+      r.breakdown?.ecoCents,
+      r.breakdown?.grandTotalCents,
+    ];
+    for (const a of amounts) {
+      if (a) ctx.allowedAmounts.add(a / 100);
     }
     if (r.nightly) {
       for (const n of r.nightly) {
@@ -319,6 +264,7 @@ async function runCheckAvailability(
       checkIn: new Date(check_in),
       checkOut: new Date(check_out),
       guests,
+      adults,
       apartmentId,
       now: ctx.now,
     });
@@ -364,6 +310,20 @@ async function runCheckAvailability(
       bedrooms: r.bedrooms,
       total_eur: r.totalCents ? r.totalCents / 100 : undefined,
       cleaning_fee_eur: r.cleaningFeeCents ? r.cleaningFeeCents / 100 : undefined,
+      nights_eur: r.breakdown ? r.breakdown.nightsCents / 100 : undefined,
+      accommodation_eur: r.breakdown
+        ? r.breakdown.accommodationTotalCents / 100
+        : undefined,
+      vat_eur: r.breakdown ? r.breakdown.vatCents / 100 : undefined,
+      vat_included: r.breakdown ? r.breakdown.vatMode === "INCLUDED" : undefined,
+      vat_mode: r.breakdown ? r.breakdown.vatMode : undefined,
+      eco_eur: r.breakdown ? r.breakdown.ecoCents / 100 : undefined,
+      grand_total_eur: r.breakdown
+        ? r.breakdown.grandTotalCents / 100
+        : undefined,
+      eco_rate_confirmed: r.breakdown?.ecoDetail?.confirmed,
+      eco_adults: r.breakdown?.ecoDetail?.adults,
+      tax_estimate: true,
       price_per_night_eur: r.nightly?.length === 1 ? r.nightly[0].cents / 100 : undefined,
       price_range_per_night_eur:
         r.nightly && r.nightly.length > 1
@@ -371,6 +331,7 @@ async function runCheckAvailability(
           : undefined,
       verified: r.verified,
     })),
+    tax_confirmed: ownerTax?.taxConfirmedAt != null,
     note: "as of now, the host confirms",
   });
 }
@@ -408,7 +369,7 @@ async function runSaveLeadDetails(
   input: z.infer<typeof saveLeadDetailsInput>,
   ctx: TurnContext,
 ): Promise<string> {
-  const { name, check_in, check_out, guests, apartment_name } = input;
+  const { name, check_in, check_out, guests, adults, apartment_name } = input;
 
   if (name && name.length > 60) {
     return JSON.stringify({ error: "Name must be at most 60 characters." });
@@ -419,6 +380,7 @@ async function runSaveLeadDetails(
   if (check_in && isValidYmd(check_in)) ctx.saved.checkInYmd = check_in;
   if (check_out && isValidYmd(check_out)) ctx.saved.checkOutYmd = check_out;
   if (guests && guests >= 1 && guests <= 30) ctx.saved.guests = guests;
+  if (adults != null && adults >= 0 && adults <= 30) ctx.saved.adults = adults;
   if (apartment_name) {
     const apt = await findApartment(ctx.ownerId, apartment_name);
     if (apt) ctx.saved.apartmentId = apt.id;

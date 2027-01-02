@@ -28,7 +28,7 @@ jobs:
           --health-retries 20
 
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -39,7 +39,7 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: 'false'
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -70,9 +70,30 @@ jobs:
 
       - name: Run tests
         run: npm run test
+        env:
+          # .env.test is git-ignored (local dev may hold real keys); CI supplies
+          # the same safe placeholders directly.
+          APP_URL: http://localhost:3000
+          AUTH_SECRET: test-secret-key-for-testing-only
+          AUTH_TRUST_HOST: 'true'
+          CRON_SECRET: test-cron-secret
+          TZ: UTC
+          NODE_ENV: test
+          WHATSAPP_MODE: dry-run
+          GEMINI_API_KEY: your_gemini_api_key_here
+          AI_INPUT_EUR_PER_MTOK: '0.07'
+          AI_OUTPUT_EUR_PER_MTOK: '0.28'
+          ASSISTANT_ENABLED: 'true'
+          AUTOMATIC_MESSAGES_ENABLED: 'true'
+          LLM_FAKE: 'true'
+          RUN_LLM_EVALS: 'false'
 
       - name: Build
         run: npm run build
+        env:
+          AUTH_SECRET: ci-build-only-secret
+          APP_URL: http://localhost:3000
+          CRON_SECRET: ci-build-only-secret
 
       - name: Run npm audit (Phase 9 security check)
         run: |

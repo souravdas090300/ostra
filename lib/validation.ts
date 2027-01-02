@@ -35,6 +35,7 @@ export const apartmentSchema = z.object({
   maxGuests: z.coerce.number().int().min(1).max(30),
   bedrooms: z.coerce.number().int().min(0).max(20),
   minNights: z.coerce.number().int().min(1).max(60),
+  accommodationType: z.enum(["SHORT_LET", "COLLECTIVE"]).default("SHORT_LET"),
   baseNightlyEuros: z.coerce.number().min(0).max(10000),
   cleaningFeeEuros: z.coerce.number().min(0).max(10000),
   info: z.string().max(20000),
