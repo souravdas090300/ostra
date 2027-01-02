@@ -85,7 +85,8 @@ jobs:
           AI_OUTPUT_EUR_PER_MTOK: '0.28'
           ASSISTANT_ENABLED: 'true'
           AUTOMATIC_MESSAGES_ENABLED: 'true'
-          LLM_FAKE: 'true'
+          # LLM_FAKE intentionally unset: unit tests mock @google/generative-ai;
+          # the fake client would bypass those mocks. Playwright sets it itself.
           RUN_LLM_EVALS: 'false'
 
       - name: Build
