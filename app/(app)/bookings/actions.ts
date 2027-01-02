@@ -126,6 +126,20 @@ export async function updateBooking(id: string, _p: BookingFormState, fd: FormDa
     datesChanged = checkIn.getTime() !== b.checkIn.getTime() || checkOut.getTime() !== b.checkOut.getTime();
     data.checkIn = checkIn;
     data.checkOut = checkOut;
+    if (datesChanged) {
+      // A stored price snapshot belongs to the old dates; drop it so the
+      // host can recalculate instead of showing a stale breakdown.
+      data.priceSnapshot = null;
+    }
+  }
+
+  const guestsChanged = (contact.data.guests ?? null) !== b.guests;
+  if (guestsChanged && b.priceSnapshot) {
+    // Eco-contribution depends on the guest count; the stored breakdown
+    // no longer matches, so drop it for recalculation. An adult count
+    // above the new guest count is clamped at pricing time.
+    data.priceSnapshot = null;
+    data.adults = null;
   }
 
   await prisma.booking.update({ where: { id: b.id }, data });
@@ -176,6 +190,48 @@ export async function setMessagesPaused(id: string, paused: boolean): Promise<vo
   if (count === 0) notFound();
   await rescheduleBookings([id]);
   revalidatePath(`/bookings/${id}`);
+}
+
+/** Store the current price breakdown on a booking that has none yet. */
+export async function calculateBookingPrice(
+  id: string,
+): Promise<{ error?: string } | undefined> {
+  const owner = await requireOwner();
+  const booking = await prisma.booking.findFirst({
+    where: { id, apartment: { ownerId: owner.id } },
+    select: {
+      id: true,
+      priceSnapshot: true,
+      checkIn: true,
+      checkOut: true,
+      guests: true,
+      adults: true,
+      apartmentId: true,
+    },
+  });
+  if (!booking) return { error: "Booking not found" };
+  if (booking.priceSnapshot) return undefined;
+  if (!booking.guests || !booking.checkIn || !booking.checkOut) {
+    return { error: "Set guests and dates before calculating a price." };
+  }
+
+  // Pricing-only path: the booking's own stay must not block its dates.
+  const { getPriceBreakdownForStay } = await import("@/lib/availability");
+  const breakdown = await getPriceBreakdownForStay(owner.id, {
+    checkIn: booking.checkIn,
+    checkOut: booking.checkOut,
+    guests: booking.guests,
+    adults: booking.adults ?? undefined,
+    apartmentId: booking.apartmentId,
+  });
+  if (!breakdown) return { error: "Could not calculate a price for these dates." };
+
+  await prisma.booking.update({
+    where: { id: booking.id },
+    data: { priceSnapshot: breakdown },
+  });
+  revalidatePath(`/bookings/${id}`);
+  return undefined;
 }
 
 export async function skipScheduledMessage(scheduledMessageId: string): Promise<void> {

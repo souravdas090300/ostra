@@ -292,7 +292,7 @@ describe("sync integration tests", () => {
     // Manually remove feed (simulating the action)
     await prisma.$transaction([
       prisma.booking.updateMany({
-        where: { calendarFeedId: feed.id, status: "CONFIRMED", checkOut: { gt: new Date() } },
+        where: { calendarFeedId: feed.id, status: "CONFIRMED", checkOut: { gt: SYNC_NOW } },
         data: { status: "CANCELLED" },
       }),
       prisma.calendarFeed.delete({ where: { id: feed.id } }),
@@ -306,7 +306,7 @@ describe("sync integration tests", () => {
     });
     expect(bookings).toHaveLength(2); // bookings kept with SetNull
     // Future bookings should be cancelled
-    const futureBooking = bookings.find((b) => b.checkOut > new Date());
+    const futureBooking = bookings.find((b) => b.checkOut > SYNC_NOW);
     expect(futureBooking?.status).toBe("CANCELLED");
   });
 
