@@ -19,8 +19,11 @@ test.describe("inbox", () => {
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText("Message sent successfully!")).toBeVisible();
 
-    // The sent message appears as "You".
-    await expect(page.getByText("Yes, there is free parking behind the building.")).toBeVisible();
+    // The sent message appears as "You". Exact match avoids the seeded
+    // knowledge-base textarea that contains similar text.
+    await expect(
+      page.getByText("Yes, there is free parking behind the building.", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("You").first()).toBeVisible();
 
     // Back on the inbox the item no longer needs a reply.
